@@ -2,9 +2,11 @@
 
 ## 从一个新检出开始
 
-先按 [README](README.md) 通过离线测试、步行测试，再打开室内世界。每一步都可以在没有 Qwen 和 PERA 的机器上执行。默认不要求安装 DimOS。请先验证「去书房」和「回起点」，再启用建图与语言规划，便于分层排错。
+在仓库根目录运行 `./install.sh --launch`。脚本只在缺少系统包时使用 APT，找不到 uv 时会校验并解包项目私有的 uv。它会准备两个独立的 Python 3.11 环境，依次检查步行、雷达、地图重定位和图库检索。无需 Qwen 或 PERA。只想安装和验证时去掉 `--launch`。
 
-桌面进程用系统 Python 3.10 + PyQt5 5.15.6。物理进程独立运行，开发机使用 Python 3.11.13、MuJoCo 3.11.0、NumPy 1.26.0、SciPy 1.15.3、Pillow 11.2.1、PyTorch 2.9.1，推理显式选择 CPU。可设置 `MOTION_PYTHON` 指向已有环境的 Python 绝对路径。`world_body.sh` 默认用 EGL，驱动不兼容时可在桌面会话试 `MUJOCO_GL=glfw ./qwen_agent/world.sh --home`。
+桌面进程用系统 Python 和 PyQt5。物理进程使用 `.venv` 和 [walk.lock](scripts/walk.lock) 中的 CPU 版 PyTorch、MuJoCo 等依赖。`scripts/fetch_walk.py` 从 [Unitree RL Gym 固定版本](https://github.com/unitreerobotics/unitree_rl_gym/tree/276801e46c5d433564f24658bac64f254b7d2d4b) 获取 G1 12 自由度模型、网格和单个步行策略，约 25 MiB。按 `scripts/unitree.sha256` 校验后缓存在 `.runtime/unitree`。参见 [Unitree 许可及署名](docs/UNITREE-LICENSE.md)。
+
+`world_body.sh` 默认用 EGL，驱动不兼容时可在桌面会话试 `MUJOCO_GL=glfw ./qwen_agent/world.sh --home`。
 
 `./qwen_agent/world.sh` 进入平地世界。`./qwen_agent/install-home.sh` 和 `install-world.sh` 可选，用于安装桌面入口，需系统安装 desktop-file-utils、xdg-user-dirs 和 gio。桌面启动不会自动继承临时终端变量，首次排错请直接在同一终端启动。
 
@@ -20,24 +22,25 @@
 | `visual_memory.py`、`vision_index.py` | 原生图库和单独的视觉进程。按地图隔离 Chroma，使用 CLIP 排序。选中照片只定义历史站位和朝向。 |
 | `world_agent.py`、`home_loop.py`、`harness.py`、`engine.py` | 可选语言层。将模型输出限制到可执行步骤。复核按任务编号和序号匹配，拒绝失效结果。 |
 
-## 按需启用雷达与图库
+## 雷达和图库
 
-开发机使用 [DimOS e07d291](https://github.com/dimensionalOS/dimos/tree/e07d2910bba5c47f5cabdfbb467e6be8c12ad00a) 和已配置的单独环境。需要该版本的导航、点云和空间记忆模块。另需系统 C++ 运行库及 g++。建议按该版本上游说明安装，准备好环境后执行以下检查。这里使用绝对路径，子进程会切换目录并清除 PYTHONPATH。
+安装脚本将 [DimOS e07d291](https://github.com/dimensionalOS/dimos/tree/e07d2910bba5c47f5cabdfbb467e6be8c12ad00a) 的源码放在 `.runtime/dimos-src`，生成 LCM 消息类型并关联到 `.venv-dimos`。[dimos.lock](scripts/dimos.lock) 固定仿真所用模块的依赖，包括 Open3D、ONNX Runtime 和 ChromaDB。这里不安装实机驱动。
+
+`scripts/fetch_clip.py` 从 DimOS 数据桶下载约 374 MiB 的 CLIP 压缩包，校验归档和 [8 个文件](scripts/clip.sha256) 后再启用。默认缓存位于 `.runtime/cache/dimos/data/102f11bb0aa952b3cebc4491c5ed3f21/models_clip/`。网络中断后重新运行 `./install.sh`，脚本会复用已校验的文件并尝试续传。若发现已有缓存损坏，先按提示备份并移走对应目录。
+
+### 已有环境离线复用
+
+已有公开步行资源、对应版本的 DimOS 源码环境和 CLIP 缓存时，可以跳过安装。以下变量使用绝对路径，`DIMOS_CACHE` 指向包含 `dimos/data` 的上层目录。自检和启动在同一终端执行。使用默认目录时省略三个 `export`。
 
 ```bash
+export MOTION_PYTHON=/absolute/path/to/walk-env/bin/python
 export DIMOS_PYTHON=/absolute/path/to/dimos-env/bin/python
 export DIMOS_CACHE=/absolute/path/to/cache
-./qwen_agent/radar.sh "$PWD/qwen_agent/check_radar.py"
-./qwen_agent/world_body.sh "$PWD/qwen_agent/check_radar_physics.py"
+./install.sh --check
+./qwen_agent/world.sh --home
 ```
 
-`DIMOS_PYTHON` 默认指向仓库内 `.venv-dimos/bin/python`。开发机雷达环境用 Python 3.13.5、NumPy 2.4.4、SciPy 1.17.1、MuJoCo 3.7.1.dev902675331。图库另用 OpenCV、ONNX Runtime 1.25.0 和 ChromaDB 1.5.9。此版本记录供排错，未打包该外部环境。
-
-图库读取 `$DIMOS_CACHE/dimos/data/102f11bb0aa952b3cebc4491c5ed3f21/models_clip/` 中的 `model.onnx`、分词器及配置文件。未指定缓存时使用项目 `.runtime/cache`。已有 DimOS 数据访问条件时，可单独运行以下命令准备该资源。此步会联网。
-
-```bash
-XDG_CACHE_HOME="$DIMOS_CACHE" "$DIMOS_PYTHON" -c 'from dimos.utils.data import get_data; print(get_data("102f11bb0aa952b3cebc4491c5ed3f21/models_clip"))'
-```
+`--check` 不安装软件或拉取资源。常规安装始终使用仓库内的两个虚拟环境。若设置了自定义 `DIMOS_CACHE`，启动时也需保留该变量。
 
 请看[图库操作说明](qwen_agent/README.md)。雷达使用 43 cm 的障碍净空门槛。有些行进中拍到的视角不适合站定转向。遇到无路或定位歧义时换一个视角。环境或雷达参数变更后请重新建图。
 
@@ -56,7 +59,8 @@ export LLAMA_SERVER=/absolute/path/to/llama-server
 ## 验收与维护
 
 - `scripts/test.sh` 检查房间路线、指令白名单、记忆和图库边界。`check_walk.py` 用真实物理测试前进、转向和短时位置保持。
-- `check_radar_physics.py` 另需 DimOS。会新建本地档案，检查三房间探索、返航、重置、重定位、远处可停靠拍摄点和首帧返回。开发机一次步行版测试观测到 55.3 平方米、46,768 个点，返航距起点约 6.2 cm。结果受机器调度、移动物品和观测影响。
+- `check_radar.py` 测试雷达探索和定位，`check_memory.py` 在临时目录中验证地图存取、重定位、CLIP 建库和检索。
+- 更长的整屋测试需单独运行 `./qwen_agent/world_body.sh "$PWD/qwen_agent/check_radar_physics.py"`。会新建本地档案，检查三房间探索、返航、重置、重定位、远处可停靠拍摄点和首帧返回。开发机一次步行版测试观测到 55.3 平方米、46,768 个点，返航距起点约 6.2 cm。结果受机器调度、移动物品和观测影响。
 - `.runtime/qwen_agent/` 下保留进程日志、室内记忆和地图。主窗口异常先看 `pickup-body.log`，视觉异常看 `vision.log`。重置世界不会删除本地地图。备份地图时应先退出程序，按整个地图目录复制，勿仅复制点云。
 - 保持 `.runtime`、环境、缓存、权重、地图和个人配置在仓库外或忽略范围内。发布前检查 `git diff --cached --stat` 和 `git ls-files`。如需更新公开步行资源，须同步核对上游版本、控制器参数、关节顺序、许可和 `scripts/unitree.sha256`。
 - 本项目仅用于仿真。没有实机部署、任意物品识别、全局位姿图优化或摔倒恢复。公开版未包含私有训练工程或策略。第三方组件按各自许可使用。

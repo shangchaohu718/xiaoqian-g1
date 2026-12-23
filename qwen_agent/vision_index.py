@@ -48,7 +48,7 @@ class Index:
             / "dimos/data/102f11bb0aa952b3cebc4491c5ed3f21/models_clip"
         )
         if not (cache / "model.onnx").is_file():
-            raise FileNotFoundError("找不到 BDX 的本地 CLIP 权重")
+            raise FileNotFoundError("未找到 CLIP，请运行 ./install.sh")
         self.folder = path
         self.store = SpatialMemory(
             new_memory=False,

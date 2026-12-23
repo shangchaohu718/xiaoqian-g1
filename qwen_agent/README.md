@@ -1,6 +1,6 @@
 # 小千 G1 步行版使用说明
 
-先完成[交接说明](../HANDOFF.md)里的环境配置。默认步行和点到点导航可以独立运行。以下功能需另行配置 DimOS，搜图还需 CLIP。
+首次在仓库根目录运行 `./install.sh --launch`，自动安装步行、DimOS、CLIP 和 Chroma 并打开室内世界。以后用 `./qwen_agent/world.sh --home` 启动。已有环境见[交接说明](../HANDOFF.md)。
 
 ## 视觉记忆与历史地图
 

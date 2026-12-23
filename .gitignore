@@ -32,3 +32,8 @@ __pycache__/
 *.key
 *.log
 !/scripts/unitree.sha256
+
+!/install.sh
+!/scripts/dimos.lock
+!/scripts/walk.lock
+!/scripts/clip.sha256
